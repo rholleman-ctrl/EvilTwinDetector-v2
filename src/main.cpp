@@ -35,14 +35,14 @@ BOOL WINAPI ConsoleCtrlHandler(DWORD ctrlType) {
 
 void printUsage() {
     std::cout << "Evil Twin Wi-Fi Detector (OO C++17 Windows CLI)\n\n"
-              << "Gebruik: evil_twin_detector.exe [opties]\n"
-              << "  --once                Voer een enkele detectiecyclus uit en sluit af (standaard)\n"
-              << "  --monitor             Monitor roaming & client isolation continu\n"
-              << "  --target <IPv4>       Traceroute-doel IP (standaard: 8.8.8.8)\n"
-              << "  --timeout <ms>        AP-switch / DHCP-timeout in ms (standaard: 12000)\n"
-              << "  --max-hosts <n>       Max aantal te scannen subnet-hosts (standaard: 254)\n"
-              << "  --csv <bestandspad>   Schrijf resultaten bij in een CSV-bestand\n"
-              << "  -h, --help            Toon deze hulptekst\n";
+              << "Usage: evil_twin_detector.exe [options]\n"
+              << "  --once                Run a single detection cycle and exit (default)\n"
+              << "  --monitor             Continuously monitor AP roaming & client isolation\n"
+              << "  --target <IPv4>       Traceroute destination IP (default: 8.8.8.8)\n"
+              << "  --timeout <ms>        AP switch / DHCP timeout in ms (default: 12000)\n"
+              << "  --max-hosts <n>       Max subnet hosts to scan (default: 254)\n"
+              << "  --csv <filepath>      Append scan results to a CSV file\n"
+              << "  -h, --help            Show this help message\n";
 }
 
 bool parseArgs(int argc, char* argv[], etd::Config& cfg, bool& showHelpOnly) {
@@ -65,7 +65,7 @@ bool parseArgs(int argc, char* argv[], etd::Config& cfg, bool& showHelpOnly) {
             showHelpOnly = true;
             return true;
         } else {
-            std::cerr << "Onbekend argument: " << arg << "\n";
+            std::cerr << "Unknown argument: " << arg << "\n";
             return false;
         }
     }
@@ -92,7 +92,7 @@ int main(int argc, char* argv[]) {
 
     WinsockGuard wsa;
     if (!wsa.ok()) {
-        std::cerr << "[ERROR] WSAStartup mislukt.\n";
+        std::cerr << "[ERROR] WSAStartup failed.\n";
         return 1;
     }
 
@@ -109,7 +109,7 @@ int main(int argc, char* argv[]) {
         std::cerr << "[ERROR] " << err << "\n";
         return 1;
     }
-    std::wcout << L"[*] Gebruikte Wi-Fi-adapter: " << ifaceDesc << L"\n";
+    std::wcout << L"[*] Using Wi-Fi adapter: " << ifaceDesc << L"\n";
 
     FeatureCollector collector(cfg, g_stopRequested);
     collector.addProbe(std::make_unique<ExternalIpProbe>());
@@ -136,6 +136,6 @@ int main(int argc, char* argv[]) {
         detector.runMonitorLoop(ifaceGuid, lastApKey);
     }
 
-    std::cout << "\n[*] Netjes afgesloten.\n";
+    std::cout << "\n[*] Shutting down cleanly.\n";
     return 0;
 }

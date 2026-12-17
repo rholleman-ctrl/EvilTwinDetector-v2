@@ -43,12 +43,12 @@ bool EvilTwinDetector::runSingleCycle(const GUID& ifaceGuid, std::string& outLas
     const BssidInfo& ap1Info = session.ap;
     outLastApKey = ap1Info.compositeKey();
 
-    std::cout << "[*] Verbonden met SSID '" << ap1Info.ssid << "' (" << ap1Info.bssidString()
-              << ", CH " << ap1Info.channel << ", kwaliteit " << ap1Info.signalQuality << "%)\n";
+    std::cout << "[*] Connected to SSID '" << ap1Info.ssid << "' (" << ap1Info.bssidString()
+              << ", CH " << ap1Info.channel << ", quality " << ap1Info.signalQuality << "%)\n";
 
-    std::cout << "[*] Scannen naar andere AP's met SSID '" << ap1Info.ssid << "'...\n";
+    std::cout << "[*] Scanning for other APs with SSID '" << ap1Info.ssid << "'...\n";
     if (!wlan_.triggerScanAndWait(ifaceGuid, 4000, err)) {
-        std::cerr << "[WARN] " << err << " (gaat door met gecachte BSS-lijst)\n";
+        std::cerr << "[WARN] " << err << " (continuing with cached BSS list)\n";
     }
 
     std::vector<BssidInfo> sameSsidAps;
@@ -57,16 +57,16 @@ bool EvilTwinDetector::runSingleCycle(const GUID& ifaceGuid, std::string& outLas
         return false;
     }
 
-    std::cout << "[*] " << sameSsidAps.size() << " AP('s) gevonden voor '" << ap1Info.ssid << "':\n";
+    std::cout << "[*] Found " << sameSsidAps.size() << " AP(s) broadcasting '" << ap1Info.ssid << "':\n";
     for (const auto& ap : sameSsidAps) {
         std::cout << "    - BSSID " << ap.bssidString()
                   << " | CH " << std::setw(3) << ap.channel
-                  << " | Kwaliteit " << std::setw(3) << ap.signalQuality << "%"
+                  << " | Quality " << std::setw(3) << ap.signalQuality << "%"
                   << " | RSSI " << ap.rssi << " dBm"
-                  << (ap.sameKeyAs(ap1Info) ? "  <-- AP1 (huidig)" : "") << "\n";
+                  << (ap.sameKeyAs(ap1Info) ? "  <-- AP1 (current)" : "") << "\n";
     }
 
-    std::cout << "[*] Netwerkeigenschappen verzamelen voor AP1...\n";
+    std::cout << "[*] Collecting network features for AP1...\n";
     ApFeatures ap1Features = collector_.collect(ifaceGuid, ap1Info, false);
 
     std::optional<BssidInfo> ap2Candidate;
@@ -85,25 +85,25 @@ bool EvilTwinDetector::runSingleCycle(const GUID& ifaceGuid, std::string& outLas
     std::optional<ApFeatures> ap2Features;
     if (ap2Candidate.has_value() && !stopFlag_.load()) {
         if (ap2Candidate->bssid == ap1Info.bssid) {
-            std::cout << "[!] Gekloonde BSSID gevonden op ander kanaal (CH "
-                      << ap2Candidate->channel << "). Radio-vingerafdruk van AP2 wordt vastgelegd...\n";
+            std::cout << "[!] Cloned BSSID detected on another channel (CH "
+                      << ap2Candidate->channel << "). Recording AP2 radio fingerprint...\n";
             ApFeatures clonedStub{};
             clonedStub.radio = *ap2Candidate;
             ap2Features = clonedStub;
         } else {
-            std::cout << "[*] Tijdelijk schakelen naar AP2 (" << ap2Candidate->bssidString()
+            std::cout << "[*] Switching temporarily to AP2 (" << ap2Candidate->bssidString()
                       << ", CH " << ap2Candidate->channel << ")...\n";
             if (wlan_.switchToBssid(ifaceGuid, session, *ap2Candidate, cfg_.switchTimeoutMs, err)) {
-                std::cout << "[*] Verbonden met AP2. Netwerkeigenschappen verzamelen...\n";
+                std::cout << "[*] Connected to AP2. Collecting network features...\n";
                 ap2Features = collector_.collect(ifaceGuid, *ap2Candidate, true);
             } else {
-                std::cerr << "[WARN] Kon niet schakelen naar AP2: " << err << "\n";
+                std::cerr << "[WARN] Could not switch to AP2: " << err << "\n";
             }
 
-            std::cout << "[*] Terugschakelen naar AP1 (" << ap1Info.bssidString() << ")...\n";
+            std::cout << "[*] Switching back to AP1 (" << ap1Info.bssidString() << ")...\n";
             std::string restoreErr;
             if (!wlan_.switchToBssid(ifaceGuid, session, ap1Info, cfg_.switchTimeoutMs, restoreErr)) {
-                std::cerr << "[WARN] Kon AP1 niet automatisch herstellen: " << restoreErr << "\n";
+                std::cerr << "[WARN] Could not restore AP1 automatically: " << restoreErr << "\n";
             }
         }
     }
@@ -114,7 +114,7 @@ bool EvilTwinDetector::runSingleCycle(const GUID& ifaceGuid, std::string& outLas
 }
 
 void EvilTwinDetector::runMonitorLoop(const GUID& ifaceGuid, std::string lastApKey) {
-    std::cout << "[*] Monitor-modus actief (druk op Ctrl+C om te stoppen)...\n";
+    std::cout << "[*] Monitoring mode active (press Ctrl+C to stop)...\n";
     auto lastBgSweep = std::chrono::steady_clock::now();
 
     while (!stopFlag_.load()) {
@@ -126,7 +126,7 @@ void EvilTwinDetector::runMonitorLoop(const GUID& ifaceGuid, std::string lastApK
         if (wlan_.getCurrentSession(ifaceGuid, currSession, queryErr)) {
             std::string currKey = currSession.ap.compositeKey();
             if (wlan_.consumeRoamNotification() || currKey != lastApKey) {
-                std::cout << "\n[*] Nieuwe AP-verbinding gedetecteerd (" << currKey << "). Opnieuw analyseren...\n";
+                std::cout << "\n[*] New AP association detected (" << currKey << "). Re-analyzing...\n";
                 runSingleCycle(ifaceGuid, lastApKey);
                 lastBgSweep = std::chrono::steady_clock::now();
                 continue;

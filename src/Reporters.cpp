@@ -21,10 +21,10 @@ void ConsoleReporter::onAnalysisComplete(const ApFeatures& ap1,
 
     std::string sep(92, '-');
     std::cout << "\n" << sep << "\n";
-    std::cout << " EVIL TWIN DETECTOR RAPPORT  [" << currentTimestampIso() << "]\n";
+    std::cout << " EVIL TWIN DETECTOR REPORT  [" << currentTimestampIso() << "]\n";
     std::cout << " SSID: " << ap1.radio.ssid << "\n";
     std::cout << sep << "\n";
-    row("Eigenschap", "AP1 (Initieel / Auto)", ap2Opt ? "AP2 (Vergelijking)" : "AP2 (Niet gevonden)");
+    row("Property", "AP1 (Initial / Auto)", ap2Opt ? "AP2 (Comparison)" : "AP2 (Not Found)");
     std::cout << sep << "\n";
 
     std::string ap2Bssid = ap2Opt ? ap2Opt->radio.bssidString() : "N/A";
@@ -38,21 +38,21 @@ void ConsoleReporter::onAnalysisComplete(const ApFeatures& ap1,
     std::string ap2Org   = ap2Opt ? fmtVal(ap2Opt->externalIp.organisation) : "N/A";
     std::string ap2Hops  = ap2Opt ? fmtInt(ap2Opt->hops) : "N/A";
 
-    row("MAC-adres (BSSID)", ap1.radio.bssidString(), ap2Bssid);
-    row("Kanaal / Kwaliteit", "CH " + std::to_string(ap1.radio.channel) + " (" + std::to_string(ap1.radio.signalQuality) + "%)", ap2Chan);
-    row("Lokaal IPv4", fmtVal(ap1.localIp.ip), ap2Ip);
+    row("MAC Address (BSSID)", ap1.radio.bssidString(), ap2Bssid);
+    row("Channel / Quality", "CH " + std::to_string(ap1.radio.channel) + " (" + std::to_string(ap1.radio.signalQuality) + "%)", ap2Chan);
+    row("Local IPv4", fmtVal(ap1.localIp.ip), ap2Ip);
     row("Subnet / Mask", fmtVal(ap1.localIp.networkId + " / " + ap1.localIp.subnetMask), ap2Sub);
     row("Default Gateway", fmtVal(ap1.localIp.gateway), ap2Gw);
-    row("DHCP-server", fmtVal(ap1.localIp.dhcpServer), ap2Dhcp);
-    row("Zichtbare apparaten", fmtInt(ap1.visibleDevices) + " (peers: " + fmtInt(ap1.peerClients) + ")", ap2Devs);
-    row("Extern IP", fmtVal(ap1.externalIp.publicIp), ap2Pub);
-    row("Externe Org (ISP)", fmtVal(ap1.externalIp.organisation), ap2Org);
-    row("Hops naar internet", fmtInt(ap1.hops), ap2Hops);
+    row("DHCP Server", fmtVal(ap1.localIp.dhcpServer), ap2Dhcp);
+    row("Visible Devices", fmtInt(ap1.visibleDevices) + " (peers: " + fmtInt(ap1.peerClients) + ")", ap2Devs);
+    row("External IP", fmtVal(ap1.externalIp.publicIp), ap2Pub);
+    row("External Org (ISP)", fmtVal(ap1.externalIp.organisation), ap2Org);
+    row("Hops to Internet", fmtInt(ap1.hops), ap2Hops);
     std::cout << sep << "\n";
 
-    std::cout << " Evil Twin Kans       : " << std::fixed << std::setprecision(0)
+    std::cout << " Evil Twin Likelihood : " << std::fixed << std::setprecision(0)
               << (res.probability * 100.0) << "%  [" << riskToString(res.risk) << "]\n";
-    std::cout << " Beoordeling          : " << res.scenario << "\n";
+    std::cout << " Assessment           : " << res.scenario << "\n";
 
     if (!res.findings.empty()) {
         std::cout << " Details:\n";
@@ -65,8 +65,8 @@ void ConsoleReporter::onAnalysisComplete(const ApFeatures& ap1,
 
 void ConsoleReporter::onBackgroundPeerAlert(int peerCount) {
     std::cout << "[" << currentTimestampIso()
-              << "] [ALERT] Achtergrond-scan vond " << peerCount
-              << " peer-apparaat/apparaten in het lokale subnet (geen client isolation).\n";
+              << "] [ALERT] Background sweep found " << peerCount
+              << " peer device(s) on the local subnet (no client isolation).\n";
 }
 
 CsvReporter::CsvReporter(std::string filePath) : filePath_(std::move(filePath)) {}

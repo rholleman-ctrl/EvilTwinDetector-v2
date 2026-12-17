@@ -1,25 +1,25 @@
 # Evil Twin Wi-Fi Detector (Visual Studio C++17 Project)
 
-Client-side Evil Twin Access Point detector voor Windows 10/11 zonder extra hardware, monitor mode of third-party drivers. Gebouwd met native Windows SDK API's (`wlanapi.h`, `iphlpapi.h`, `icmpapi.h`, `netioapi.h`, `winhttp.h`).
+Client-side Evil Twin Access Point detector for Windows 10/11 without extra hardware, monitor mode, or third-party drivers. Built with native Windows SDK APIs (`wlanapi.h`, `iphlpapi.h`, `icmpapi.h`, `netioapi.h`, `winhttp.h`).
 
-## Openen en bouwen in Visual Studio (aanbevolen)
+## Opening and Building in Visual Studio (Recommended)
 
-1. Pak dit archief uit.
-2. Open **`EvilTwinDetector.sln`** door erop te dubbelklikken in Visual Studio (2022 of nieuwer met de workload *Desktopontwikkeling met C++*).
-   - *Tip:* Gebruik je een nieuwere Visual Studio-versie dan v143? Kies bij het openen (of via rechtsklik op het project -> **Retarget Projects**) eenvoudig je geinstalleerde Platform Toolset en Windows SDK.
-3. Kies bovenaan configuratie **`Release`** (of `Debug`) en platform **`x64`**.
-4. Bouw en start met **`Ctrl+Shift+B`** (Build) en **`Ctrl+F5`** (Start Without Debugging).
-   - Het gecompileerde uitvoerbare bestand staat in: `bin\x64\Release\EvilTwinDetector.exe`
-   - Alle benodigde include-paden (`include\`), C++17 (`/std:c++17`) en Windows-bibliotheken (`wlanapi.lib`, `iphlpapi.lib`, `ws2_32.lib`, `winhttp.lib`) zijn al vooraf geconfigureerd in `EvilTwinDetector.vcxproj`.
+1. Extract this archive.
+2. Open **`EvilTwinDetector.sln`** by double-clicking it in Visual Studio (2022 or newer with the *Desktop development with C++* workload).
+   - *Tip:* Using a newer Visual Studio toolset than v143? Simply select your installed Platform Toolset and Windows SDK when prompted (or right-click the project -> **Retarget Projects**).
+3. Select configuration **`Release`** (or `Debug`) and platform **`x64`** in the toolbar.
+4. Build and run with **`Ctrl+Shift+B`** (Build) and **`Ctrl+F5`** (Start Without Debugging).
+   - The compiled executable is placed in: `bin\x64\Release\EvilTwinDetector.exe`
+   - All required include paths (`include\`), C++17 (`/std:c++17`), and Windows libraries (`wlanapi.lib`, `iphlpapi.lib`, `ws2_32.lib`, `winhttp.lib`) are preconfigured in `EvilTwinDetector.vcxproj`.
 
-## Alternatief: bouwen met CMake of CLI
+## Alternative: Building with CMake or CLI
 
 ```bat
 cmake -B build
 cmake --build build --config Release
 ```
 
-## Gebruik (Windows Terminal)
+## Usage (Windows Terminal)
 
 ```bat
 EvilTwinDetector.exe
@@ -27,15 +27,15 @@ EvilTwinDetector.exe --monitor --csv scan_log.csv
 EvilTwinDetector.exe --target 1.1.1.1 --timeout 8000
 ```
 
-## Architectuur & Design Patterns
+## Architecture & Design Patterns
 
 - **Adapter / Facade:** `IWlanAdapter` -> `WindowsWlanAdapter`
 - **Strategy (Probes):** `IFeatureProbe` -> `ExternalIpProbe`, `TracerouteProbe`, `SubnetDeviceProbe`
 - **Strategy / Rule Engine:** `IDetectionRule` -> `DetectionEngine`
 - **Observer:** `IReportObserver` -> `ConsoleReporter`, `CsvReporter`
-- **Dependency Injection:** `EvilTwinDetector` wordt samengesteld in `src/main.cpp`.
+- **Dependency Injection:** `EvilTwinDetector` is assembled in `src/main.cpp`.
 
-Zie ook `docs/class_diagram.mmd` (Mermaid) en `docs/class_diagram.puml` (PlantUML).
+See also `docs/class_diagram.mmd` (Mermaid) and `docs/class_diagram.puml` (PlantUML).
 
 ```mermaid
 classDiagram
@@ -152,7 +152,7 @@ classDiagram
     IReportObserver <|.. CsvReporter
 ```
 
-## Windows 11 (24H2+) locatietoestemming
+## Windows 11 (24H2+) Location Permission
 
-Vanaf Windows 11 24H2 vereisen `wlanapi.h`-functies die BSSID's of scanlijsten opvragen locatietoestemming. Schakel bij `ERROR_ACCESS_DENIED (5)` het volgende in:
-**Instellingen > Privacy en beveiliging > Locatie > Locatieservices** en **Bureaublad-apps toegang geven tot uw locatie**.
+Starting with Windows 11 24H2, `wlanapi.h` functions that query BSSIDs or scan lists require location permission. If you encounter `ERROR_ACCESS_DENIED (5)`, enable:
+**Settings > Privacy & security > Location > Location services** and **Let desktop apps access your location**.

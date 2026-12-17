@@ -78,7 +78,7 @@ enum class RiskLevel { Low, Middle, High, Inconclusive };
 struct AnalysisResult {
     double probability = 0.0;
     RiskLevel risk = RiskLevel::Low;
-    std::string scenario = "Geen Evil Twin gedetecteerd";
+    std::string scenario = "No Evil Twin detected";
     std::vector<std::string> findings;
     bool singleApOnly = false;
 };

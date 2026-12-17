@@ -67,7 +67,7 @@ bool WindowsWlanAdapter::findConnectedInterface(GUID& outGuid, std::wstring& out
     WlanFreeMemory(pIfList);
 
     if (!found) {
-        errOut = "Geen verbonden Wi-Fi-interface gevonden. Maak eerst verbinding met een Wi-Fi-netwerk.";
+        errOut = "No connected Wi-Fi interface found. Connect to a Wi-Fi network first.";
     }
     return found;
 }
@@ -87,7 +87,7 @@ bool WindowsWlanAdapter::getCurrentSession(const GUID& ifaceGuid, ActiveSession&
 
     if (pConn->isState != wlan_interface_state_connected) {
         WlanFreeMemory(pConn);
-        errOut = "Wi-Fi-interface is momenteel niet verbonden.";
+        errOut = "Wi-Fi interface is not currently connected.";
         return false;
     }
 
@@ -187,7 +187,7 @@ bool WindowsWlanAdapter::switchToBssid(const GUID& ifaceGuid,
     params.strProfile = baseSession.profileName.c_str();
     params.pDot11Ssid = &dot11Ssid;
     params.pDesiredBssidList = &bssidList;
-    params.dot11BssType = dot11_BSS_type_infrastructure; 
+    params.dot11BssType = dot11_BSS_type_infrastructure;
 
     {
         std::lock_guard<std::mutex> lk(notifyMtx_);
@@ -209,7 +209,7 @@ bool WindowsWlanAdapter::switchToBssid(const GUID& ifaceGuid,
                            [this]() { return connectResult_ != 0 || stopFlag_.load(); });
         suppressRoamEvent_ = false;
         if (connectResult_ != 1) {
-            errOut = "Timeout of fout tijdens schakelen naar BSSID " + targetAp.bssidString() + ".";
+            errOut = "Timed out or failed while switching to BSSID " + targetAp.bssidString() + ".";
             return false;
         }
     }
@@ -217,12 +217,12 @@ bool WindowsWlanAdapter::switchToBssid(const GUID& ifaceGuid,
     ActiveSession verify{};
     std::string queryErr;
     if (!getCurrentSession(ifaceGuid, verify, queryErr)) {
-        errOut = "Verbindings-event ontvangen, maar verificatie mislukte: " + queryErr;
+        errOut = "Connected event received, but verification failed: " + queryErr;
         return false;
     }
     if (verify.ap.bssid != targetAp.bssid) {
-        errOut = "Adapter bleef op " + verify.ap.bssidString() +
-                 " in plaats van doel " + targetAp.bssidString() + ".";
+        errOut = "Adapter stayed on " + verify.ap.bssidString() +
+                 " instead of target " + targetAp.bssidString() + ".";
         return false;
     }
     return true;
@@ -265,12 +265,12 @@ void WINAPI WindowsWlanAdapter::notificationCallback(PWLAN_NOTIFICATION_DATA pDa
 
 std::string WindowsWlanAdapter::formatWlanError(const std::string& api, DWORD code) {
     if (code == ERROR_ACCESS_DENIED) {
-        return api + " gaf ERROR_ACCESS_DENIED (5).\n"
-               "  -> Op Windows 11 (24H2+) vereisen Wi-Fi BSSID/scan-API's locatietoestemming.\n"
-               "  -> Schakel in: Instellingen > Privacy en beveiliging > Locatie >\n"
-               "     'Locatieservices' EN 'Bureaublad-apps toegang geven tot uw locatie'.";
+        return api + " returned ERROR_ACCESS_DENIED (5).\n"
+               "  -> On Windows 11 (24H2+), Wi-Fi BSSID/scan APIs require Location permissions.\n"
+               "  -> Enable: Settings > Privacy & security > Location >\n"
+               "     'Location services' AND 'Let desktop apps access your location'.";
     }
-    return api + " mislukt met Windows-foutcode " + std::to_string(code) + ".";
+    return api + " failed with Windows error code " + std::to_string(code) + ".";
 }
 
 } // namespace etd

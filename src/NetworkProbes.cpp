@@ -38,7 +38,7 @@ bool fetchHttpsJson(const std::wstring& host, const std::wstring& path,
                                      WINHTTP_NO_PROXY_NAME,
                                      WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) {
-        errOut = "WinHttpOpen mislukt";
+        errOut = "WinHttpOpen failed";
         return false;
     }
     WinHttpSetTimeouts(hSession, 3000, 3000, 3000, 4000);
@@ -46,7 +46,7 @@ bool fetchHttpsJson(const std::wstring& host, const std::wstring& path,
     HINTERNET hConnect = WinHttpConnect(hSession, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0);
     if (!hConnect) {
         WinHttpCloseHandle(hSession);
-        errOut = "WinHttpConnect mislukt";
+        errOut = "WinHttpConnect failed";
         return false;
     }
 
@@ -57,7 +57,7 @@ bool fetchHttpsJson(const std::wstring& host, const std::wstring& path,
     if (!hRequest) {
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
-        errOut = "WinHttpOpenRequest mislukt";
+        errOut = "WinHttpOpenRequest failed";
         return false;
     }
 
@@ -86,7 +86,7 @@ bool fetchHttpsJson(const std::wstring& host, const std::wstring& path,
             }
             ok = !bodyOut.empty();
         } else {
-            errOut = "HTTP-status " + std::to_string(statusCode) + " (captive portal of rate-limit?)";
+            errOut = "HTTP status " + std::to_string(statusCode) + " (captive portal or rate limit?)";
         }
     } else {
         DWORD err = GetLastError();
@@ -95,9 +95,9 @@ bool fetchHttpsJson(const std::wstring& host, const std::wstring& path,
             err == ERROR_WINHTTP_SECURE_CERT_DATE_INVALID ||
             err == ERROR_WINHTTP_SECURE_INVALID_CA) {
             tlsErrorOut = true;
-            errOut = "TLS-certificaatvalidatie mislukt (mogelijke MITM of captive portal)";
+            errOut = "TLS certificate validation failed (possible MITM or captive portal)";
         } else {
-            errOut = "WinHTTP-fout " + std::to_string(err);
+            errOut = "WinHTTP error " + std::to_string(err);
         }
     }
 
