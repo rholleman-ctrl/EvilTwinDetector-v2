@@ -1,0 +1,116 @@
+@startuml EvilTwinDetector
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype ortho
+
+package "Orchestration" {
+    class EvilTwinDetector {
+        - wlan_ : IWlanAdapter&
+        - collector_ : FeatureCollector&
+        - engine_ : DetectionEngine&
+        - observers_ : vector<shared_ptr<IReportObserver>>
+        + addObserver(observer) : void
+        + runSingleCycle(ifaceGuid, outLastApKey) : bool
+        + runMonitorLoop(ifaceGuid, initialApKey) : void
+    }
+}
+
+package "WLAN Adapter Layer (Adapter / Facade)" {
+    interface IWlanAdapter {
+        + open(errOut) : bool
+        + close() : void
+        + findConnectedInterface(outGuid, outDesc, errOut) : bool
+        + getCurrentSession(ifaceGuid, outSession, errOut) : bool
+        + triggerScanAndWait(ifaceGuid, timeoutMs, errOut) : bool
+        + listApsForSsid(ifaceGuid, targetSsid, outList, errOut) : bool
+        + switchToBssid(ifaceGuid, baseSession, targetAp, timeoutMs, errOut) : bool
+        + consumeRoamNotification() : bool
+    }
+
+    class WindowsWlanAdapter {
+        - handle_ : HANDLE
+        - stopFlag_ : const atomic<bool>&
+        + open(errOut) : bool
+        + switchToBssid(...) : bool
+        - {static} notificationCallback(pData, pContext) : void
+    }
+
+    IWlanAdapter <|.. WindowsWlanAdapter
+}
+
+package "Network Probing Layer (Strategy)" {
+    class FeatureCollector {
+        - localIpInspector_ : LocalIpInspector
+        - bgDeviceProbe_ : SubnetDeviceProbe
+        - probes_ : vector<unique_ptr<IFeatureProbe>>
+        + addProbe(probe) : void
+        + collect(ifaceGuid, radioInfo, tryFlushArp) : ApFeatures
+        + quickClientIsolationScan(ifaceGuid) : pair<int, int>
+    }
+
+    class LocalIpInspector {
+        + query(ifaceGuid) : LocalIpData
+        + waitUntilReady(ifaceGuid, timeoutMs, stopFlag) : LocalIpData
+    }
+
+    interface IFeatureProbe {
+        + execute(ctx, target) : void
+    }
+
+    class ExternalIpProbe
+    class TracerouteProbe
+    class SubnetDeviceProbe {
+        + scan(local, maxHosts, tryFlushArp, stopFlag) : pair<int, int>
+    }
+
+    FeatureCollector *-- LocalIpInspector
+    FeatureCollector o-- IFeatureProbe
+    IFeatureProbe <|.. ExternalIpProbe
+    IFeatureProbe <|.. TracerouteProbe
+    IFeatureProbe <|.. SubnetDeviceProbe
+}
+
+package "Rule Engine Layer (Strategy)" {
+    class DetectionEngine {
+        - rules_ : vector<unique_ptr<IDetectionRule>>
+        + addRule(rule) : void
+        + analyze(ap1, ap2Opt, clonedMacSameSsid) : AnalysisResult
+    }
+
+    interface IDetectionRule {
+        + category() : RuleCategory
+        + evaluate(ctx, result) : bool
+    }
+
+    class LocalIpMismatchRule
+    class ClientIsolationRule
+    class ExternalOrgMismatchRule
+    class ClonedMacRule
+    class HopCountMismatchRule
+
+    DetectionEngine o-- IDetectionRule
+    IDetectionRule <|.. LocalIpMismatchRule
+    IDetectionRule <|.. ClientIsolationRule
+    IDetectionRule <|.. ExternalOrgMismatchRule
+    IDetectionRule <|.. ClonedMacRule
+    IDetectionRule <|.. HopCountMismatchRule
+}
+
+package "Reporting Layer (Observer)" {
+    interface IReportObserver {
+        + onAnalysisComplete(ap1, ap2Opt, result) : void
+        + onBackgroundPeerAlert(peerCount) : void
+    }
+
+    class ConsoleReporter
+    class CsvReporter
+
+    IReportObserver <|.. ConsoleReporter
+    IReportObserver <|.. CsvReporter
+}
+
+EvilTwinDetector --> IWlanAdapter
+EvilTwinDetector --> FeatureCollector
+EvilTwinDetector --> DetectionEngine
+EvilTwinDetector o-- IReportObserver
+@enduml

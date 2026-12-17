@@ -1,0 +1,112 @@
+classDiagram
+    direction TB
+
+    class EvilTwinDetector {
+        -IWlanAdapter& wlan_
+        -FeatureCollector& collector_
+        -DetectionEngine& engine_
+        -vector~IReportObserver~ observers_
+        +addObserver(observer)
+        +runSingleCycle(ifaceGuid, outLastApKey) bool
+        +runMonitorLoop(ifaceGuid, initialApKey)
+    }
+
+    class IWlanAdapter {
+        <<interface>>
+        +open(errOut) bool
+        +close()
+        +findConnectedInterface(outGuid, outDesc, errOut) bool
+        +getCurrentSession(ifaceGuid, outSession, errOut) bool
+        +triggerScanAndWait(ifaceGuid, timeoutMs, errOut) bool
+        +listApsForSsid(ifaceGuid, ssid, outList, errOut) bool
+        +switchToBssid(ifaceGuid, session, targetAp, timeoutMs, errOut) bool
+        +consumeRoamNotification() bool
+    }
+
+    class WindowsWlanAdapter {
+        -HANDLE handle_
+        +open(errOut) bool
+        +switchToBssid(...) bool
+        -notificationCallback(...)
+    }
+
+    class FeatureCollector {
+        -LocalIpInspector localIpInspector_
+        -SubnetDeviceProbe bgDeviceProbe_
+        -vector~IFeatureProbe~ probes_
+        +addProbe(probe)
+        +collect(ifaceGuid, radioInfo, tryFlushArp) ApFeatures
+        +quickClientIsolationScan(ifaceGuid) pair~int,int~
+    }
+
+    class LocalIpInspector {
+        +query(ifaceGuid) LocalIpData
+        +waitUntilReady(ifaceGuid, timeoutMs, stopFlag) LocalIpData
+    }
+
+    class IFeatureProbe {
+        <<interface>>
+        +execute(ctx, target)
+    }
+
+    class ExternalIpProbe {
+        +execute(ctx, target)
+    }
+
+    class TracerouteProbe {
+        +execute(ctx, target)
+    }
+
+    class SubnetDeviceProbe {
+        +execute(ctx, target)
+        +scan(local, maxHosts, tryFlushArp, stopFlag) pair~int,int~
+    }
+
+    class DetectionEngine {
+        -vector~IDetectionRule~ rules_
+        +addRule(rule)
+        +analyze(ap1, ap2Opt, clonedMacSameSsid) AnalysisResult
+    }
+
+    class IDetectionRule {
+        <<interface>>
+        +category() RuleCategory
+        +evaluate(ctx, result) bool
+    }
+
+    class LocalIpMismatchRule
+    class ClientIsolationRule
+    class ExternalOrgMismatchRule
+    class ClonedMacRule
+    class HopCountMismatchRule
+
+    class IReportObserver {
+        <<interface>>
+        +onAnalysisComplete(ap1, ap2Opt, result)
+        +onBackgroundPeerAlert(peerCount)
+    }
+
+    class ConsoleReporter
+    class CsvReporter
+
+    EvilTwinDetector --> IWlanAdapter : uses (Adapter)
+    EvilTwinDetector --> FeatureCollector : uses
+    EvilTwinDetector --> DetectionEngine : uses
+    EvilTwinDetector o-- IReportObserver : notifies (Observer)
+
+    IWlanAdapter <|.. WindowsWlanAdapter
+    FeatureCollector *-- LocalIpInspector
+    FeatureCollector o-- IFeatureProbe : executes in parallel (Strategy)
+    IFeatureProbe <|.. ExternalIpProbe
+    IFeatureProbe <|.. TracerouteProbe
+    IFeatureProbe <|.. SubnetDeviceProbe
+
+    DetectionEngine o-- IDetectionRule : evaluates (Rule Strategy)
+    IDetectionRule <|.. LocalIpMismatchRule
+    IDetectionRule <|.. ClientIsolationRule
+    IDetectionRule <|.. ExternalOrgMismatchRule
+    IDetectionRule <|.. ClonedMacRule
+    IDetectionRule <|.. HopCountMismatchRule
+
+    IReportObserver <|.. ConsoleReporter
+    IReportObserver <|.. CsvReporter
