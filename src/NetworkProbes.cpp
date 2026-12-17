@@ -240,52 +240,79 @@ void TracerouteProbe::execute(const ProbeContext& ctx, ApFeatures& target) const
         return;
     }
 
-    const int clampedMax = std::clamp(ctx.config.maxHops, 1, 64);
-    std::atomic<int> minSuccessTtl{clampedMax + 1};
-    std::atomic<int> nextTtl{1};
-    const int numThreads = std::min(12, clampedMax);
-    std::vector<std::thread> workers;
-
-    for (int t = 0; t < numThreads; ++t) {
-        workers.emplace_back([&]() {
-            HANDLE hIcmp = IcmpCreateFile();
-            if (hIcmp == INVALID_HANDLE_VALUE) return;
-
-            const char sendData[16] = "ETD_HOP_PROBE!!";
-            std::array<uint8_t, sizeof(ICMP_ECHO_REPLY) + sizeof(sendData) + 32> replyBuf{};
-
-            while (!ctx.stopFlag.load()) {
-                int ttl = nextTtl.fetch_add(1);
-                if (ttl > clampedMax || ttl >= minSuccessTtl.load()) break;
-
-                IP_OPTION_INFORMATION ipOpt{};
-                ipOpt.Ttl = static_cast<UCHAR>(ttl);
-
-                for (int attempt = 0; attempt < 2; ++attempt) {
-                    if (ttl >= minSuccessTtl.load() || ctx.stopFlag.load()) break;
-                    DWORD replies = IcmpSendEcho(
-                        hIcmp, destAddr.S_un.S_addr,
-                        const_cast<char*>(sendData), sizeof(sendData),
-                        &ipOpt, replyBuf.data(), static_cast<DWORD>(replyBuf.size()), 700);
-
-                    if (replies > 0) {
-                        auto* reply = reinterpret_cast<PICMP_ECHO_REPLY>(replyBuf.data());
-                        if (reply->Status == IP_SUCCESS) {
-                            int prev = minSuccessTtl.load();
-                            while (ttl < prev && !minSuccessTtl.compare_exchange_weak(prev, ttl)) {}
-                            break;
-                        }
-                        if (reply->Status == IP_TTL_EXPIRED_TRANSIT) break;
-                    }
-                }
-            }
-            IcmpCloseHandle(hIcmp);
-        });
+    HANDLE hIcmp = IcmpCreateFile();
+    if (hIcmp == INVALID_HANDLE_VALUE) {
+        target.hops = -1;
+        return;
     }
 
-    for (auto& w : workers) w.join();
-    int result = minSuccessTtl.load();
-    target.hops = (result <= clampedMax) ? result : -1;
+    const char sendData[16] = "ETD_HOP_PROBE!!";
+    std::array<uint8_t, sizeof(ICMP_ECHO_REPLY) + sizeof(sendData) + 64> replyBuf{};
+
+    auto probeTtl = [&](UCHAR ttl, DWORD timeoutMs) -> ULONG {
+        IP_OPTION_INFORMATION ipOpt{};
+        ipOpt.Ttl = ttl;
+        DWORD replies = IcmpSendEcho(
+            hIcmp, destAddr.S_un.S_addr,
+            const_cast<char*>(sendData), sizeof(sendData),
+            &ipOpt, replyBuf.data(), static_cast<DWORD>(replyBuf.size()), timeoutMs);
+        if (replies > 0) {
+            auto* reply = reinterpret_cast<PICMP_ECHO_REPLY>(replyBuf.data());
+            return reply->Status;
+        }
+        return IP_REQ_TIMED_OUT;
+        };
+
+    // 1. Wacht tot het doel op het (nieuwe) AP daadwerkelijk bereikbaar is via ICMP
+    const int waitLimitMs = std::min(ctx.config.switchTimeoutMs, 8000);
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(waitLimitMs);
+    bool reachable = false;
+    while (std::chrono::steady_clock::now() < deadline && !ctx.stopFlag.load()) {
+        if (probeTtl(64, 1000) == IP_SUCCESS) {
+            reachable = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    }
+
+    if (!reachable) {
+        IcmpCloseHandle(hIcmp);
+        target.hops = -1;
+        return;
+    }
+
+    // 2. Binary search op TTL 1..maxHops (slechts ~5 stappen, geen ICMP-flood)
+    int low = 1;
+    int high = std::clamp(ctx.config.maxHops, 1, 64);
+    int best = -1;
+
+    while (low <= high && !ctx.stopFlag.load()) {
+        int mid = low + (high - low) / 2;
+        bool reached = false;
+
+        for (int attempt = 0; attempt < 3 && !ctx.stopFlag.load(); ++attempt) {
+            ULONG status = probeTtl(static_cast<UCHAR>(mid), 1000);
+            if (status == IP_SUCCESS) {
+                reached = true;
+                break;
+            }
+            if (status == IP_TTL_EXPIRED_TRANSIT) {
+                reached = false;
+                break;
+            }
+        }
+
+        if (reached) {
+            best = mid;
+            high = mid - 1;
+        }
+        else {
+            low = mid + 1;
+        }
+    }
+
+    IcmpCloseHandle(hIcmp);
+    target.hops = best;
 }
 
 // ============================================================================
@@ -412,21 +439,9 @@ ApFeatures FeatureCollector::collect(const GUID& ifaceGuid, const BssidInfo& rad
         return result;
     }
 
-    ProbeContext ctx{ifaceGuid, result.localIp, tryFlushArp, cfg_, stopFlag_};
+    ProbeContext ctx{ ifaceGuid, result.localIp, tryFlushArp, cfg_, stopFlag_ };
 
-    std::vector<std::future<ApFeatures>> futures;
-    futures.reserve(probes_.size());
-
-    for (const auto& probe : probes_) {
-        futures.push_back(std::async(std::launch::async, [&probe, &ctx]() {
-            ApFeatures partial{};
-            probe->execute(ctx, partial);
-            return partial;
-        }));
-    }
-
-    for (auto& fut : futures) {
-        ApFeatures partial = fut.get();
+    auto mergePartial = [&](const ApFeatures& partial) {
         if (partial.externalIp.valid || partial.externalIp.tlsWarning || !partial.externalIp.errorNote.empty()) {
             result.externalIp = partial.externalIp;
         }
@@ -437,6 +452,28 @@ ApFeatures FeatureCollector::collect(const GUID& ifaceGuid, const BssidInfo& rad
             result.visibleDevices = partial.visibleDevices;
             result.peerClients = partial.peerClients;
         }
+        };
+
+    // Fase 1: Internet-probes parallel (zonder verstoring door ARP-flush / subnet-sweep)
+    std::vector<std::future<ApFeatures>> futures;
+    for (const auto& probe : probes_) {
+        if (dynamic_cast<const SubnetDeviceProbe*>(probe.get()) != nullptr) continue;
+        futures.push_back(std::async(std::launch::async, [&probe, &ctx]() {
+            ApFeatures partial{};
+            probe->execute(ctx, partial);
+            return partial;
+            }));
+    }
+    for (auto& fut : futures) {
+        mergePartial(fut.get());
+    }
+
+    // Fase 2: Lokale subnet- & ARP-scan (client isolation)
+    for (const auto& probe : probes_) {
+        if (dynamic_cast<const SubnetDeviceProbe*>(probe.get()) == nullptr) continue;
+        ApFeatures partial{};
+        probe->execute(ctx, partial);
+        mergePartial(partial);
     }
 
     result.collectionComplete = true;
