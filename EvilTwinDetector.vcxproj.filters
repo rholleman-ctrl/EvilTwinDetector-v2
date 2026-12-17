@@ -76,5 +76,19 @@
     <None Include="docs\class_diagram.puml">
       <Filter>Documentation</Filter>
     </None>
+    <None Include="docs\CindyRichard_Towards_a_ClientsideEvilTwindetect.pdf">
+      <Filter>Documentation</Filter>
+    </None>
+    <None Include="docs\design_document\Design_Document_EvilTwinDetector-v2.0.pdf">
+      <Filter>Documentation</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="docs\evil_twin_en.png">
+      <Filter>Documentation</Filter>
+    </Image>
+    <Image Include="docs\evil_twin_nl.png">
+      <Filter>Documentation</Filter>
+    </Image>
   </ItemGroup>
 </Project>
